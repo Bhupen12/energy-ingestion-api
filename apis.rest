@@ -1,0 +1,33 @@
+@baseUrl = http://localhost:3000
+
+### Ingest Meter Data (Valid AC)
+POST {{baseUrl}}/ingest
+Content-Type: application/json
+
+{
+  "meterId": "MTR_101",
+  "kwhConsumedAc": 12.45,
+  "voltage": 228.7,
+  "timestamp": "2026-02-10T10:15:00Z"
+}
+
+### Ingest Vehicle Data (Valid DC/EV)
+POST {{baseUrl}}/ingest
+Content-Type: application/json
+
+{
+  "vehicleId": "EV_9001",
+  "soc": 62,
+  "kwhDeliveredDc": 10.8,
+  "batteryTemp": 36.4,
+  "timestamp": "2026-02-10T10:15:00Z"
+}
+
+### Ingest Invalid/Test Payload
+POST {{baseUrl}}/ingest
+Content-Type: application/json
+
+{
+  "id": "LOL",
+  "power": 999
+}
