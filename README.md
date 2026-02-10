@@ -1,98 +1,259 @@
-<p align="center">
-  <a href="http://nestjs.com/" target="blank"><img src="https://nestjs.com/img/logo-small.svg" width="120" alt="Nest Logo" /></a>
-</p>
+# Energy Ingestion API
 
-[circleci-image]: https://img.shields.io/circleci/build/github/nestjs/nest/master?token=abc123def456
-[circleci-url]: https://circleci.com/gh/nestjs/nest
+## Project Overview
+- High-scale energy ingestion system for 10,000+ Smart Meters and EV Fleets
+- Handles dual-stream telemetry arriving every 60 seconds from each device
+- Correlates AC (grid) and DC (vehicle) power data for efficiency analysis
+- Provides real-time operational insights and 24-hour analytical summaries
 
-  <p align="center">A progressive <a href="http://nodejs.org" target="_blank">Node.js</a> framework for building efficient and scalable server-side applications.</p>
-    <p align="center">
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/v/@nestjs/core.svg" alt="NPM Version" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/l/@nestjs/core.svg" alt="Package License" /></a>
-<a href="https://www.npmjs.com/~nestjscore" target="_blank"><img src="https://img.shields.io/npm/dm/@nestjs/common.svg" alt="NPM Downloads" /></a>
-<a href="https://circleci.com/gh/nestjs/nest" target="_blank"><img src="https://img.shields.io/circleci/build/github/nestjs/nest/master" alt="CircleCI" /></a>
-<a href="https://discord.gg/G7Qnnhy" target="_blank"><img src="https://img.shields.io/badge/discord-online-brightgreen.svg" alt="Discord"/></a>
-<a href="https://opencollective.com/nest#backer" target="_blank"><img src="https://opencollective.com/nest/backers/badge.svg" alt="Backers on Open Collective" /></a>
-<a href="https://opencollective.com/nest#sponsor" target="_blank"><img src="https://opencollective.com/nest/sponsors/badge.svg" alt="Sponsors on Open Collective" /></a>
-  <a href="https://paypal.me/kamilmysliwiec" target="_blank"><img src="https://img.shields.io/badge/Donate-PayPal-ff3f59.svg" alt="Donate us"/></a>
-    <a href="https://opencollective.com/nest#sponsor"  target="_blank"><img src="https://img.shields.io/badge/Support%20us-Open%20Collective-41B883.svg" alt="Support us"></a>
-  <a href="https://twitter.com/nestframework" target="_blank"><img src="https://img.shields.io/twitter/follow/nestframework.svg?style=social&label=Follow" alt="Follow us on Twitter"></a>
-</p>
-  <!--[![Backers on Open Collective](https://opencollective.com/nest/backers/badge.svg)](https://opencollective.com/nest#backer)
-  [![Sponsors on Open Collective](https://opencollective.com/nest/sponsors/badge.svg)](https://opencollective.com/nest#sponsor)-->
+## Completed Features
 
-## Description
+### 1. Polymorphic Ingestion Layer (✓ Complete)
+- **Endpoint**: `POST /ingest`
+- **Functionality**: Single endpoint accepts both meter and vehicle telemetry
+- **Type Detection**: Automatic payload discrimination via field presence
+  - Meter payloads: meterId + kwhConsumedAc
+  - Vehicle payloads: vehicleId + kwhDeliveredDc
 
-[Nest](https://github.com/nestjs/nest) framework TypeScript starter repository.
+### 2. Database Schema & Architecture (✓ Complete)
+- **Storage Pattern**: Dual-table architecture
+  - **Historical Tables** (Cold/Append-Only)
+    - `meterReadings`: All meter readings with composite index (meterId, timestamp)
+    - `vehicleReadings`: All vehicle readings with composite index (vehicleId, timestamp)
+  - **Live State Tables** (Hot/UPSERT)
+    - `liveMeters`: Current meter state (UPSERT on meterId)
+    - `liveVehicles`: Current vehicle state (UPSERT on vehicleId)
 
-## Project setup
+### 3. Data Persistence Logic (✓ Complete)
+- **Historical Path**: INSERT-only strategy for audit trail and long-term reporting
+- **Live Path**: UPSERT/atomic update for current dashboard state
+- **Transactions**: ACID-compliant transactional operations for data consistency
+- **Idempotency**: Duplicate payloads safely handled via upsert mechanics
 
-```bash
-$ pnpm install
+### 4. Analytical Endpoint (✓ Complete)
+- **Endpoint**: `GET /analytics/performance/{vehicleId}`
+- **Time Range**: Last 24 hours
+- **Metrics Returned**:
+  - Total energy consumed (AC) from grid
+  - Total energy delivered (DC) to vehicle
+  - Efficiency ratio = (DC ÷ AC) × 100%
+  - Average battery temperature over 24h
+- **Query Optimization**: Uses indexed columns; no full table scans
+
+### 5. Data Validation & Error Handling (✓ Complete)
+- **Validation Framework**: class-validator with NestJS ValidationPipe
+- **Global Configuration**: Enabled in main.ts with whitelist and transform
+- **DTO Enforcement**: Strong typing on all payloads
+  - IngestMeterDto: meterId, kwhConsumedAc, voltage, timestamp
+  - IngestVehicleDto: vehicleId, soc, kwhDeliveredDc, batteryTemp, timestamp
+
+### 6. TypeScript & Module Architecture (✓ Complete)
+- **Framework**: NestJS with TypeScript strict mode
+- **Modules**:
+  - DrizzleModule: PostgreSQL connection factory and configuration
+  - IngestModule: Ingestion services and controllers
+  - AnalyticsModule: Analytics services and controllers
+  - AppModule: Root module orchestrating all
+- **Dependency Injection**: Service layer properly injected with database instance
+
+## Technical Stack
+- **Runtime**: Node.js
+- **Framework**: NestJS (TypeScript)
+- **Database**: PostgreSQL
+- **ORM**: Drizzle ORM
+- **Validation**: class-validator
+- **Testing**: Jest
+
+## API Endpoints
+
+### Health Check
+```
+GET /
+Response: "Hello World!"
 ```
 
-## Compile and run the project
+### Ingestion (Polymorphic)
+```
+POST /ingest
+Content-Type: application/json
 
-```bash
-# development
-$ pnpm run start
+Meter Payload:
+{
+  "meterId": "MTR_101",
+  "kwhConsumedAc": 12.45,
+  "voltage": 228.7,
+  "timestamp": "2026-02-10T10:15:00Z"
+}
 
-# watch mode
-$ pnpm run start:dev
+Vehicle Payload:
+{
+  "vehicleId": "EV_9001",
+  "soc": 62,
+  "kwhDeliveredDc": 10.8,
+  "batteryTemp": 36.4,
+  "timestamp": "2026-02-10T10:15:00Z"
+}
 
-# production mode
-$ pnpm run start:prod
+Response: 201 Created
+{
+  "success": true,
+  "message": "Data ingested successfully"
+}
 ```
 
-## Run tests
+### Analytics
+```
+GET /analytics/performance/{vehicleId}
+Example: GET /analytics/performance/EV_9001
 
-```bash
-# unit tests
-$ pnpm run test
-
-# e2e tests
-$ pnpm run test:e2e
-
-# test coverage
-$ pnpm run test:cov
+Response: 200 OK
+{
+  "vehicleId": "EV_9001",
+  "totalEnergyConsumedAc": 125.6,
+  "totalEnergyDeliveredDc": 110.2,
+  "efficiencyRatio": 87.75,
+  "averageBatteryTemp": 36.2
+}
 ```
 
-## Deployment
+## Database Schema
 
-When you're ready to deploy your NestJS application to production, there are some key steps you can take to ensure it runs as efficiently as possible. Check out the [deployment documentation](https://docs.nestjs.com/deployment) for more information.
-
-If you are looking for a cloud-based platform to deploy your NestJS application, check out [Mau](https://mau.nestjs.com), our official platform for deploying NestJS applications on AWS. Mau makes deployment straightforward and fast, requiring just a few simple steps:
-
-```bash
-$ pnpm install -g @nestjs/mau
-$ mau deploy
+### meterReadings (Historical)
+```
+- id (PK)
+- meterId (string)
+- kwhConsumedAc (number)
+- voltage (number)
+- timestamp (timestamp)
+INDEX: (meterId, timestamp)
 ```
 
-With Mau, you can deploy your application in just a few clicks, allowing you to focus on building features rather than managing infrastructure.
+### vehicleReadings (Historical)
+```
+- id (PK)
+- vehicleId (string)
+- soc (number - State of Charge %)
+- kwhDeliveredDc (number)
+- batteryTemp (number)
+- timestamp (timestamp)
+INDEX: (vehicleId, timestamp)
+```
 
-## Resources
+### liveMeters (Current State)
+```
+- meterId (PK)
+- lastKwhConsumedAc (number)
+- lastVoltage (number)
+- updatedAt (timestamp)
+```
 
-Check out a few resources that may come in handy when working with NestJS:
+### liveVehicles (Current State)
+```
+- vehicleId (PK)
+- currentSoc (number)
+- lastKwhDeliveredDc (number)
+- updatedAt (timestamp)
+```
 
-- Visit the [NestJS Documentation](https://docs.nestjs.com) to learn more about the framework.
-- For questions and support, please visit our [Discord channel](https://discord.gg/G7Qnnhy).
-- To dive deeper and get more hands-on experience, check out our official video [courses](https://courses.nestjs.com/).
-- Deploy your application to AWS with the help of [NestJS Mau](https://mau.nestjs.com) in just a few clicks.
-- Visualize your application graph and interact with the NestJS application in real-time using [NestJS Devtools](https://devtools.nestjs.com).
-- Need help with your project (part-time to full-time)? Check out our official [enterprise support](https://enterprise.nestjs.com).
-- To stay in the loop and get updates, follow us on [X](https://x.com/nestframework) and [LinkedIn](https://linkedin.com/company/nestjs).
-- Looking for a job, or have a job to offer? Check out our official [Jobs board](https://jobs.nestjs.com).
+## Installation & Setup
 
-## Support
+### Prerequisites
+- Node.js 16+
+- PostgreSQL 12+
+- npm or yarn
 
-Nest is an MIT-licensed open source project. It can grow thanks to the sponsors and support by the amazing backers. If you'd like to join them, please [read more here](https://docs.nestjs.com/support).
+### Environment Variables
+```
+DATABASE_URL=postgresql://user:password@localhost:5432/energy_db
+PORT=3000
+```
 
-## Stay in touch
+### Installation Steps
+```bash
+# Install dependencies
+npm install
 
-- Author - [Kamil Myśliwiec](https://twitter.com/kammysliwiec)
-- Website - [https://nestjs.com](https://nestjs.com/)
-- Twitter - [@nestframework](https://twitter.com/nestframework)
+# Run database migrations
+npm run drizzle:migrate
 
-## License
+# Start development server
+npm run start:dev
 
-Nest is [MIT licensed](https://github.com/nestjs/nest/blob/master/LICENSE).
+# Start production server
+npm run start:prod
+```
+
+## Project Structure
+```
+src/
+├── analytics/
+│   ├── analytics.controller.ts      (Routes: GET /analytics/performance/:vehicleId)
+│   ├── analytics.service.ts         (24-hour performance queries)
+│   ├── analytics.module.ts
+│   ├── analytics.controller.spec.ts
+│   └── analytics.service.spec.ts
+├── ingest/
+│   ├── ingest.controller.ts         (Routes: POST /ingest)
+│   ├── ingest.service.ts            (Dual-table persistence logic)
+│   ├── ingest.module.ts
+│   ├── dto/
+│   │   ├── ingest-meter.dto.ts
+│   │   ├── ingest-vehicle.dto.ts
+│   │   └── ingest-union.dto.ts      (Type discrimination logic)
+│   ├── ingest.controller.spec.ts
+│   └── ingest.service.spec.ts
+├── drizzle/
+│   ├── drizzle.module.ts            (DB factory provider)
+│   ├── schema/
+│   │   ├── meter.schema.ts
+│   │   ├── vehicle.schema.ts
+│   │   ├── live-meter.schema.ts
+│   │   ├── live-vehicle.schema.ts
+│   │   └── index.ts
+│   └── types/
+│       └── drizzle.d.ts
+├── app.module.ts                     (Root module)
+├── app.controller.ts                 (GET / endpoint)
+├── app.service.ts
+├── main.ts                           (Bootstrap handler)
+└── package.json
+```
+
+## Configuration Files
+- `.env`: Environment variables (DATABASE_URL, PORT)
+- `drizzle.config.ts`: ORM migration and database configuration
+- `tsconfig.json`: TypeScript compiler settings
+- `jest.config.js`: Test runner configuration
+
+## Testing
+```bash
+# Run all tests
+npm run test
+
+# Run tests in watch mode
+npm run test:watch
+
+# Generate coverage report
+npm run test:cov
+```
+
+## Performance Considerations
+- **Composite Indexes**: (meterId, timestamp) and (vehicleId, timestamp) on historical tables
+- **UPSERT Pattern**: Eliminates duplicate checks; O(1) lookups for current state
+- **Transaction Isolation**: ACID compliance prevents race conditions during concurrent ingestion
+- **Analytical Queries**: CTEs and indexed columns prevent full table scans even with billions of rows
+
+## Key Design Patterns
+- **Polymorphism**: Single ingestion endpoint with type discrimination
+- **Dual-State Architecture**: Separation of concerns (history vs. live)
+- **UPSERT/Insert Selection**: Correct operation chosen per data "temperature"
+- **Factory Pattern**: Database connection managed via module factory
+- **Dependency Injection**: NestJS providers for testability and loose coupling
+
+## Assumptions & Constraints
+- Timestamps in ISO8601 format (UTC)
+- Voltage tolerance: Standard AC range (200-240V)
+- SoC range: 0-100%
+- Battery temp: Celsius scale
+- 24-hour analytics window: Fixed lookback from current query time
+- One reading per device per minute (60-second heartbeat)
