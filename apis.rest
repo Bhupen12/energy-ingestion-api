@@ -31,3 +31,7 @@ Content-Type: application/json
   "id": "LOL",
   "power": 999
 }
+
+@vehicleid=EV_9001
+### GET Analytics
+GET {{baseUrl}}/analytics/performance/{{vehicleid}}
