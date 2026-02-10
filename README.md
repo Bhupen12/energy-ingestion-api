@@ -1,83 +1,35 @@
 # Energy Ingestion API
 
 ## Project Overview
-- High-scale energy ingestion system for 10,000+ Smart Meters and EV Fleets
-- Handles dual-stream telemetry arriving every 60 seconds from each device
-- Correlates AC (grid) and DC (vehicle) power data for efficiency analysis
-- Provides real-time operational insights and 24-hour analytical summaries
+High-scale ingestion system for 10,000+ Smart Meters and EV Fleets. Handles dual-stream telemetry (AC from grid, DC from vehicles) every 60 seconds with real-time analytics.
 
-## Completed Features
+## ✓ Completed Features
+| Feature | Details |
+|---------|---------|
+| **Polymorphic Ingestion** | `POST /ingest` - Discriminates meter/vehicle payloads via field presence |
+| **Dual-Table Schema** | Historical (cold) tables: meterReadings, vehicleReadings + Live (hot) tables: liveMeters, liveVehicles |
+| **Persistence Logic** | INSERT for history, UPSERT for live state, transactional ACID compliance |
+| **24h Analytics** | `GET /analytics/performance/{vehicleId}` - AC consumption, DC delivery, efficiency, battery temp |
+| **Validation** | class-validator + NestJS ValidationPipe with strict DTOs |
+| **Architecture** | NestJS (TypeScript), PostgreSQL, Drizzle ORM, full DI pattern |
 
-### 1. Polymorphic Ingestion Layer (✓ Complete)
-- **Endpoint**: `POST /ingest`
-- **Functionality**: Single endpoint accepts both meter and vehicle telemetry
-- **Type Detection**: Automatic payload discrimination via field presence
-  - Meter payloads: meterId + kwhConsumedAc
-  - Vehicle payloads: vehicleId + kwhDeliveredDc
-
-### 2. Database Schema & Architecture (✓ Complete)
-- **Storage Pattern**: Dual-table architecture
-  - **Historical Tables** (Cold/Append-Only)
-    - `meterReadings`: All meter readings with composite index (meterId, timestamp)
-    - `vehicleReadings`: All vehicle readings with composite index (vehicleId, timestamp)
-  - **Live State Tables** (Hot/UPSERT)
-    - `liveMeters`: Current meter state (UPSERT on meterId)
-    - `liveVehicles`: Current vehicle state (UPSERT on vehicleId)
-
-### 3. Data Persistence Logic (✓ Complete)
-- **Historical Path**: INSERT-only strategy for audit trail and long-term reporting
-- **Live Path**: UPSERT/atomic update for current dashboard state
-- **Transactions**: ACID-compliant transactional operations for data consistency
-- **Idempotency**: Duplicate payloads safely handled via upsert mechanics
-
-### 4. Analytical Endpoint (✓ Complete)
-- **Endpoint**: `GET /analytics/performance/{vehicleId}`
-- **Time Range**: Last 24 hours
-- **Metrics Returned**:
-  - Total energy consumed (AC) from grid
-  - Total energy delivered (DC) to vehicle
-  - Efficiency ratio = (DC ÷ AC) × 100%
-  - Average battery temperature over 24h
-- **Query Optimization**: Uses indexed columns; no full table scans
-
-### 5. Data Validation & Error Handling (✓ Complete)
-- **Validation Framework**: class-validator with NestJS ValidationPipe
-- **Global Configuration**: Enabled in main.ts with whitelist and transform
-- **DTO Enforcement**: Strong typing on all payloads
-  - IngestMeterDto: meterId, kwhConsumedAc, voltage, timestamp
-  - IngestVehicleDto: vehicleId, soc, kwhDeliveredDc, batteryTemp, timestamp
-
-### 6. TypeScript & Module Architecture (✓ Complete)
-- **Framework**: NestJS with TypeScript strict mode
-- **Modules**:
-  - DrizzleModule: PostgreSQL connection factory and configuration
-  - IngestModule: Ingestion services and controllers
-  - AnalyticsModule: Analytics services and controllers
-  - AppModule: Root module orchestrating all
-- **Dependency Injection**: Service layer properly injected with database instance
-
-## Technical Stack
-- **Runtime**: Node.js
-- **Framework**: NestJS (TypeScript)
-- **Database**: PostgreSQL
-- **ORM**: Drizzle ORM
-- **Validation**: class-validator
-- **Testing**: Jest
+## Tech Stack
+Node.js 20 · NestJS 11 · TypeScript 5.7 · PostgreSQL · Drizzle ORM · Jest
 
 ## API Endpoints
 
 ### Health Check
-```
+```bash
 GET /
-Response: "Hello World!"
+# Response: "Hello World!"
 ```
 
-### Ingestion (Polymorphic)
-```
+### Polymorphic Ingestion
+```bash
 POST /ingest
 Content-Type: application/json
 
-Meter Payload:
+# Meter Payload
 {
   "meterId": "MTR_101",
   "kwhConsumedAc": 12.45,
@@ -85,7 +37,7 @@ Meter Payload:
   "timestamp": "2026-02-10T10:15:00Z"
 }
 
-Vehicle Payload:
+# Vehicle Payload
 {
   "vehicleId": "EV_9001",
   "soc": 62,
@@ -94,19 +46,14 @@ Vehicle Payload:
   "timestamp": "2026-02-10T10:15:00Z"
 }
 
-Response: 201 Created
-{
-  "success": true,
-  "message": "Data ingested successfully"
-}
+# Response: { "status": "meter_ingested" } or { "status": "vehicle_ingested" }
 ```
 
 ### Analytics
-```
-GET /analytics/performance/{vehicleId}
-Example: GET /analytics/performance/EV_9001
+```bash
+GET /analytics/performance/EV_9001
 
-Response: 200 OK
+# Response:
 {
   "vehicleId": "EV_9001",
   "totalEnergyConsumedAc": 125.6,
@@ -118,142 +65,165 @@ Response: 200 OK
 
 ## Database Schema
 
-### meterReadings (Historical)
-```
-- id (PK)
-- meterId (string)
-- kwhConsumedAc (number)
-- voltage (number)
-- timestamp (timestamp)
-INDEX: (meterId, timestamp)
-```
-
-### vehicleReadings (Historical)
-```
-- id (PK)
-- vehicleId (string)
-- soc (number - State of Charge %)
-- kwhDeliveredDc (number)
-- batteryTemp (number)
-- timestamp (timestamp)
-INDEX: (vehicleId, timestamp)
-```
-
-### liveMeters (Current State)
-```
-- meterId (PK)
-- lastKwhConsumedAc (number)
-- lastVoltage (number)
-- updatedAt (timestamp)
-```
-
-### liveVehicles (Current State)
-```
-- vehicleId (PK)
-- currentSoc (number)
-- lastKwhDeliveredDc (number)
-- updatedAt (timestamp)
-```
+| Table | Purpose | Key Fields |
+|-------|---------|-----------|
+| **meter_readings** | Historical meter data | id (PK), meterId, kwhConsumedAc, voltage, timestamp → INDEX(meterId, timestamp) |
+| **vehicle_readings** | Historical vehicle data | id (PK), vehicleId, soc, kwhDeliveredDc, batteryTemp, timestamp → INDEX(vehicleId, timestamp) |
+| **live_meters** | Current meter state | meterId (PK), lastKwhConsumedAc, lastVoltage, updatedAt |
+| **live_vehicles** | Current vehicle state | vehicleId (PK), currentSoc, lastKwhDeliveredDc, updatedAt |
 
 ## Installation & Setup
 
 ### Prerequisites
-- Node.js 16+
-- PostgreSQL 12+
-- npm or yarn
+Node.js 16+ · PostgreSQL 12+ · npm/yarn
 
-### Environment Variables
-```
-DATABASE_URL=postgresql://user:password@localhost:5432/energy_db
-PORT=3000
-```
-
-### Installation Steps
+### Quick Start
 ```bash
-# Install dependencies
+# 1. Install dependencies
 npm install
 
-# Run database migrations
+# 2. Set environment
+export DATABASE_URL=postgresql://user:password@localhost:5432/energy_db
+export PORT=3000
+
+# 3. Run migrations
 npm run drizzle:migrate
 
-# Start development server
+# 4. Start
 npm run start:dev
 
-# Start production server
-npm run start:prod
+# 5. Test with REST Client
+# Open rest-client.http in VS Code with REST Client extension
+```
+
+## Running with Docker
+```bash
+docker-compose up -d        # Start API + PostgreSQL
+docker-compose logs -f api  # View logs
+docker-compose down         # Stop
 ```
 
 ## Project Structure
 ```
 src/
-├── analytics/
-│   ├── analytics.controller.ts      (Routes: GET /analytics/performance/:vehicleId)
-│   ├── analytics.service.ts         (24-hour performance queries)
-│   ├── analytics.module.ts
-│   ├── analytics.controller.spec.ts
-│   └── analytics.service.spec.ts
-├── ingest/
-│   ├── ingest.controller.ts         (Routes: POST /ingest)
-│   ├── ingest.service.ts            (Dual-table persistence logic)
-│   ├── ingest.module.ts
-│   ├── dto/
-│   │   ├── ingest-meter.dto.ts
-│   │   ├── ingest-vehicle.dto.ts
-│   │   └── ingest-union.dto.ts      (Type discrimination logic)
-│   ├── ingest.controller.spec.ts
-│   └── ingest.service.spec.ts
-├── drizzle/
-│   ├── drizzle.module.ts            (DB factory provider)
-│   ├── schema/
-│   │   ├── meter.schema.ts
-│   │   ├── vehicle.schema.ts
-│   │   ├── live-meter.schema.ts
-│   │   ├── live-vehicle.schema.ts
-│   │   └── index.ts
-│   └── types/
-│       └── drizzle.d.ts
-├── app.module.ts                     (Root module)
-├── app.controller.ts                 (GET / endpoint)
-├── app.service.ts
-├── main.ts                           (Bootstrap handler)
-└── package.json
+├── analytics/          → GET /analytics/performance/:vehicleId logic
+├── ingest/            → POST /ingest with type discrimination
+├── drizzle/           → Database schema, types, migrations
+└── main.ts
 ```
 
-## Configuration Files
-- `.env`: Environment variables (DATABASE_URL, PORT)
-- `drizzle.config.ts`: ORM migration and database configuration
-- `tsconfig.json`: TypeScript compiler settings
-- `jest.config.js`: Test runner configuration
+## Design Patterns
+- **Polymorphism**: Single endpoint with field-based type detection
+- **Dual State**: History (append-only) vs. Live (UPSERT) tables
+- **Transactions**: ACID compliance for concurrent ingestion
+- **Indexed Queries**: Composite (entityId, timestamp) prevent full scans
+- **Factory Pattern**: Database connection via NestJS module
+
+## Constraints
+ISO8601 timestamps (UTC) · AC voltage 200-240V · SoC 0-100% · 24h lookback analytics · 60-second heartbeat
 
 ## Testing
 ```bash
-# Run all tests
-npm run test
-
-# Run tests in watch mode
-npm run test:watch
-
-# Generate coverage report
-npm run test:cov
+npm run test        # Jest tests
+npm run test:watch  # Watch mode
+npm run test:cov    # Coverage
 ```
 
-## Performance Considerations
-- **Composite Indexes**: (meterId, timestamp) and (vehicleId, timestamp) on historical tables
-- **UPSERT Pattern**: Eliminates duplicate checks; O(1) lookups for current state
-- **Transaction Isolation**: ACID compliance prevents race conditions during concurrent ingestion
-- **Analytical Queries**: CTEs and indexed columns prevent full table scans even with billions of rows
+---
 
-## Key Design Patterns
-- **Polymorphism**: Single ingestion endpoint with type discrimination
-- **Dual-State Architecture**: Separation of concerns (history vs. live)
-- **UPSERT/Insert Selection**: Correct operation chosen per data "temperature"
-- **Factory Pattern**: Database connection managed via module factory
-- **Dependency Injection**: NestJS providers for testability and loose coupling
+## Future Scope: Power Loss Analytics via Charger Correlation
 
-## Assumptions & Constraints
-- Timestamps in ISO8601 format (UTC)
-- Voltage tolerance: Standard AC range (200-240V)
-- SoC range: 0-100%
-- Battery temp: Celsius scale
-- 24-hour analytics window: Fixed lookback from current query time
-- One reading per device per minute (60-second heartbeat)
+### Problem Identified
+Current analytics endpoint correlates AC and DC data using `vehicleId` as `meter_id`, which is incorrect. There's no database relationship between meters and vehicles - they are independent streams.
+
+**Truth**:
+- Smart Meter reports AC consumption from grid (kwhConsumedAc)
+- Vehicle reports DC delivered to battery (kwhDeliveredDc)
+- Power loss = AC - DC (conversion inefficiency)
+- **Need**: A "Charger" entity that bridges meter → vehicle relationship
+
+### Proposed Architecture
+**Charger Entity**: Represents the physical connection between a grid meter (AC source) and a vehicle (DC consumer).
+
+1. **chargers** table
+   - `charger_id` (PK): Unique identifier (e.g., `CHG_MTR101_EV9001`)
+   - `meter_id` (FK): Which meter powers this charger
+   - `vehicle_id` (FK): Which vehicle it charges
+   - `status`: active/inactive/removed
+   - Indexes: (meter_id, vehicle_id) for fast lookup
+
+2. **charging_sessions** table
+   - `session_id` (PK): Auto-increment
+   - `charger_id` (FK): Which charger
+   - `start_time`, `end_time`: Session lifecycle
+   - `total_kwh_consumed_ac`: Accumulated from meter readings
+   - `total_kwh_delivered_dc`: Accumulated from vehicle readings
+   - `efficiency_ratio`: (DC ÷ AC) × 100%
+   - Indexes: (charger_id, start_time) for range queries
+
+3. **live_charging_sessions** table (optional cache)
+   - Current active session per charger
+   - Fast dashboard lookups
+
+### Correlation Strategy
+**Timestamp Proximity Matching** (60-second window):
+- When meter reading arrives: Find nearby vehicle reading (±60s)
+- When vehicle reading arrives: Find nearby meter reading (±60s)
+- If match found: Create/update <charger_id, session_id>
+- Auto-discover charger topology on first correlation
+
+### Schema Changes (Additive)
+Add `charger_id` (nullable) columns to existing tables:
+- `meter_readings.charger_id`
+- `vehicle_readings.charger_id`
+- `live_meters.charger_id`
+- `live_vehicles.charger_id`
+
+Backward compatible - null for unmatched readings.
+
+### Service Architecture
+**ChargerMatchingService**:
+- `matchMeterToVehicle(meterDto)` → finds paired vehicle, creates charger, returns chargerId
+- `matchVehicleToMeter(vehicleDto)` → finds paired meter, creates charger, returns chargerId
+- `updateSession(chargerId, reading)` → accumulates energy totals, recalculates efficiency
+
+**Enhanced IngestService**:
+- Call ChargerMatchingService before persistence
+- Enrich readings with chargerId
+- Update session totals
+
+**Enhanced AnalyticsService**:
+- Query charger registry for a vehicle
+- Aggregate charging_sessions instead of raw meter/vehicle readings
+- Return power loss metrics: `powerLoss`, `powerLossPercentage`
+
+### Updated Analytics Response
+```json
+{
+  "vehicleId": "EV_9001",
+  "totalEnergyConsumedAc": 125.6,
+  "totalEnergyDeliveredDc": 110.2,
+  "efficiencyRatio": 87.75,
+  "powerLoss": 15.4,           // NEW: AC - DC
+  "powerLossPercentage": 12.25, // NEW: (Loss / AC) × 100%
+  "averageBatteryTemp": 36.2
+}
+```
+
+### Business Value
+- **Fault Detection**: Efficiency <85% signals hardware degradation
+- **Predictive Maintenance**: Track charger efficiency decay rate
+- **Cost Analysis**: Quantify AC→DC conversion losses for billing
+- **Fleet Optimization**: Identify best/worst performing chargers
+
+### Implementation Path
+1. Design chargers + charging_sessions schema
+2. Add chargerId columns to existing tables (nullable)
+3. Generate Drizzle migration
+4. Implement ChargerMatchingService (bidirectional matching)
+5. Integrate into IngestService
+6. Update AnalyticsService to use sessions table
+7. Test end-to-end with sample data
+8. Deploy to staging, validate before production merge
+
+**Status**: Analyzed, designed, ready for implementation sprint.
