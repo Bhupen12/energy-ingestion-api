@@ -7,7 +7,7 @@ export class IngestController {
   constructor(private readonly ingestService: IngestService) {}
 
   @Post()
-  ingest(@Body() payload: any) {
+  async ingest(@Body() payload: any) {
     if (isMeterPayload(payload)) {
       return this.ingestService.ingestMeter(payload);
     }
